@@ -21,19 +21,32 @@ https://www.kaggle.com/datasets/clmentbisaillon/fake-and-real-news-dataset
 ```
 Fake.csv + True.csv
   → prepare_dataset.py : fusion + ajout id/label → news.tsv
+  → HDFS
   → PIG   : nettoyage, suppression des biais (marqueurs "(Reuters)"), feature engineering
-  → HIVE  : tables d'agrégats = features pour le modèle
-  → SPARK MLlib : TF-IDF + classification (Random Forest)
-  → Résultat : score de fiabilité par article
+  → HIVE  : table externe sur la sortie PIG + agrégats → table fakenews.news_features
+  → SPARK MLlib : lit la table HIVE, TF-IDF + features PIG/HIVE → Random Forest → évaluation
+  → Modèle sauvegardé sur HDFS
+
+Prédiction en direct :
+  article JSON → Kafka (topic desinformation_articles)
+  → Spark Structured Streaming (mêmes features PIG/HIVE + modèle sauvegardé)
+  → verdict FAKE / REAL + probabilité, affiché en direct
+
+Ingestion complémentaire :
+  MySQL → Sqoop → HDFS (historique de modération)
+  logs de partage → Flume → HDFS (temps réel)
 ```
 
 ## Structure du repo
 
 ```
 pig/        prepare_dataset.py (fusion CSV→TSV), clean_features.pig (nettoyage, feature engineering)
-hive/       scripts HiveQL (création de tables, agrégats)
-spark/      script PySpark (NLP, entraînement, évaluation)
-results/    métriques, statistiques, exports
+hive/       create_tables.hql (table externe sur la sortie PIG, agrégats, table de features)
+spark/      train_model.py (entraînement, évaluation, sauvegarde du modèle)
+            stream_predict.py (prédiction en direct depuis Kafka)
+ingestion/  sqoop/, flume/, kafka/ : scripts et configuration réellement exécutés
+scripts/    benchmark.sh (mesure de performance)
+results/    metrics.json, stats.tsv, benchmark.txt
 slides/     présentation finale (export)
 data/       dataset brut (non versionné)
 ```
@@ -56,10 +69,28 @@ hdfs dfs -put -f data/news.tsv /user/hadoop/fakenews/raw/
 pig -x mapreduce -param INPUT=/user/hadoop/fakenews/raw/news.tsv \
     -param OUTPUT=/user/hadoop/fakenews/clean -param STATS=/user/hadoop/fakenews/stats \
     -f pig/clean_features.pig
+cp /usr/local/hive/conf/hive-site.xml /usr/local/spark/conf/   # Spark partage le metastore de HIVE
 hive -f hive/create_tables.hql
-spark-submit spark/train_model.py
+spark-submit --master "local[*]" --driver-memory 4g spark/train_model.py
 bash scripts/benchmark.sh      # mesure de performance
 ```
+
+### Prédiction en direct (Kafka + Spark Structured Streaming)
+
+Prérequis : Zookeeper et Kafka démarrés (voir `ingestion/kafka/demo.sh`), modèle entraîné.
+
+Terminal 1 : lancer la prédiction
+```
+spark-submit --master "local[2]" --driver-memory 2g \
+  --packages org.apache.spark:spark-sql-kafka-0-10_2.12:3.3.4 spark/stream_predict.py
+```
+
+Terminal 2 : envoyer un article
+```
+/usr/local/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic desinformation_articles
+{"title": "BREAKING: Shocking truth revealed!!!", "text": "You won't believe this insane scandal..."}
+```
+Le terminal 1 affiche le titre, le verdict FAKE / REAL et la probabilité de fake.
 
 ## Résultats obtenus
 
