@@ -1,0 +1,25 @@
+nohup: ignoring input
+=== local[1], fraction 0.25 ===
+  "accuracy": 0.9708108108108108,
+  "train_size": 7796,
+  "train_seconds": 150.1,
+=== local[*], fraction 0.25 ===
+  "accuracy": 0.9708108108108108,
+  "train_size": 7796,
+  "train_seconds": 159.7,
+=== local[1], fraction 0.5 ===
+  "accuracy": 0.966762627584402,
+  "train_size": 15601,
+  "train_seconds": 232.1,
+=== local[*], fraction 0.5 ===
+  "accuracy": 0.966762627584402,
+  "train_size": 15601,
+  "train_seconds": 217.1,
+=== local[1], fraction 1.0 ===
+  "accuracy": 0.9472045660915813,
+  "train_size": 30930,
+  "train_seconds": 409.7,
+=== local[*], fraction 1.0 ===
+  "accuracy": 0.9472045660915813,
+  "train_size": 30930,
+  "train_seconds": 413.7,

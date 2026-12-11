@@ -71,6 +71,10 @@ bash scripts/benchmark.sh      # mesure de performance
   par les marqueurs « (Reuters) » présents dans presque tous les articles vrais, ce qui est une fuite de données.
   PIG les supprime : le modèle apprend alors le style du texte et non la source.
 - Les articles Fake contiennent en moyenne 12x plus de points d'exclamation que les articles Real
+- Benchmark Spark (`scripts/benchmark.sh`, VM 4 cœurs) : temps d'entraînement
+  25 % : 150 s (1 cœur) / 160 s (4 cœurs) · 50 % : 232 s / 217 s · 100 % : 410 s / 414 s.
+  4x plus de données ne coûtent que 2,7x plus de temps. Sur une seule VM, le parallélisme
+  apporte peu : le gain réel de Spark viendrait d'un cluster de plusieurs machines.
 
 
 ## Ingestion : Sqoop, Flume, Kafka (implémentés et testés)
