@@ -48,11 +48,18 @@ data/       dataset brut (non versionné)
 
 ## Lancer le pipeline
 
-1. `python pig/prepare_dataset.py` (fusionne Fake.csv/True.csv → data/news.tsv)
-2. `hdfs dfs -put data/news.tsv /user/cloudera/fakenews/raw/news.tsv`
-3. `pig -x mapreduce -f pig/clean_features.pig`
-4. `hive -f hive/create_tables.hql`
-5. `spark-submit spark/train_model.py`
+```
+start-dfs.sh && start-yarn.sh
+python3 pig/prepare_dataset.py
+hdfs dfs -mkdir -p /user/hadoop/fakenews/raw
+hdfs dfs -put -f data/news.tsv /user/hadoop/fakenews/raw/
+pig -x mapreduce -param INPUT=/user/hadoop/fakenews/raw/news.tsv \
+    -param OUTPUT=/user/hadoop/fakenews/clean -param STATS=/user/hadoop/fakenews/stats \
+    -f pig/clean_features.pig
+hive -f hive/create_tables.hql
+spark-submit spark/train_model.py
+bash scripts/benchmark.sh      # mesure de performance
+```
 
 ## Résultats obtenus
 
@@ -60,6 +67,13 @@ data/       dataset brut (non versionné)
 - Modèle Random Forest (Spark MLlib) : **98.52% accuracy**
 - Les articles Fake contiennent en moyenne 12x plus de points d'exclamation que les articles Real
 
-## Extension (mentionnée, non implémentée)
 
-Kafka (ingestion temps réel), Flume (collecte de logs de partage), Sqoop (import d'un historique de modération).
+## Ingestion : Sqoop, Flume, Kafka (implémentés et testés)
+
+Tout tourne sur une VM Ubuntu 22.04 (Hadoop 3.3.6, Hive 3.1.3, Pig 0.17.0, Spark 3.3.4,
+MySQL 8.0, Sqoop 1.4.7, Flume 1.11.0, Kafka 3.6.1).
+
+- **Sqoop** : `bash ingestion/sqoop/import_historique.sh` → table MySQL `historique_moderation` importée sur HDFS (5 lignes)
+- **Flume** : `flume-ng agent --conf /usr/local/flume/conf --conf-file ingestion/flume/flume_agent.conf --name agent1`
+  → chaque ligne ajoutée à `shared_posts.log` est écrite en temps réel dans HDFS `/user/hadoop/flume_logs/`
+- **Kafka** : `bash ingestion/kafka/demo.sh` → topic `desinformation_articles`, 3 articles JSON produits puis consommés
