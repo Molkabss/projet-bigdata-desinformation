@@ -62,4 +62,8 @@ metrics = {
 print(json.dumps(metrics, indent=2))
 with open("results/metrics.json" if FRACTION == 1.0 else f"results/metrics_{FRACTION}.json", "w") as f:
     json.dump(metrics, f, indent=2)
+# 4. Sauvegarde du modèle complet sur HDFS (réutilisé pour la prédiction en direct)
+if FRACTION == 1.0:
+    model.write().overwrite().save("hdfs:///user/hadoop/fakenews/model_rf")
+    print("Modèle sauvegardé sur HDFS : /user/hadoop/fakenews/model_rf")
 spark.stop()
