@@ -6,22 +6,21 @@
 -- =====================================================
 
 -- 1. Création de la table externe à partir du résultat nettoyé (sortie de PIG)
-CREATE EXTERNAL TABLE IF NOT EXISTS news_cleaned (
-    title STRING,
-    text STRING,
-    subject STRING,
-    date STRING,
-    label INT,
-    text_length INT,
-    title_length INT,
-    exclamation_count INT,
-    word_count INT
+CREATE DATABASE IF NOT EXISTS fakenews;
+USE fakenews;
+
+DROP TABLE IF EXISTS news_cleaned;
+CREATE EXTERNAL TABLE news_cleaned (
+  id INT, label INT, subject STRING, pub_year INT, pub_month STRING,
+  text_len INT, title_len INT, word_count INT,
+  upper_cnt INT, upper_ratio DOUBLE, title_upper_ratio DOUBLE,
+  excl_cnt INT, ques_cnt INT, punct_ratio DOUBLE, multi_punct INT,
+  sens_text INT, sens_title INT, sens_density DOUBLE,
+  title STRING, text STRING
 )
-ROW FORMAT DELIMITED
-FIELDS TERMINATED BY ','
+ROW FORMAT DELIMITED FIELDS TERMINATED BY '\t'
 STORED AS TEXTFILE
-LOCATION '/user/data/news_cleaned'
-TBLPROPERTIES ("skip.header.line.count"="1");
+LOCATION '/user/hadoop/fakenews/clean';
 
 -- 2. Répartition Fake/Real par catégorie (subject)
 --    Utile pour comprendre si certains sujets sont plus touchés par la désinformation
@@ -34,9 +33,9 @@ ORDER BY subject, label;
 --    Ces agrégats deviennent des features de référence pour le modèle Spark MLlib
 SELECT
     label,
-    AVG(text_length)       AS avg_text_length,
-    AVG(title_length)      AS avg_title_length,
-    AVG(exclamation_count) AS avg_exclamation,
+    AVG(text_len)       AS avg_text_len,
+    AVG(title_len)      AS avg_title_len,
+    AVG(excl_cnt) AS avg_exclamation,
     AVG(word_count)        AS avg_word_count,
     COUNT(*)                AS total
 FROM news_cleaned
@@ -46,21 +45,34 @@ GROUP BY label;
 --    Permet d'identifier les catégories les plus "sensationnalistes"
 SELECT
     subject,
-    AVG(exclamation_count) AS avg_exclamation,
+    AVG(excl_cnt) AS avg_exclamation,
     COUNT(*) AS total
 FROM news_cleaned
 GROUP BY subject
 ORDER BY avg_exclamation DESC;
 
--- =====================================================
--- Résultats obtenus (exécutés via Spark SQL, syntaxe HiveQL identique) :
---
--- Moyennes par label :
---   Fake (0) : text_length=2549, title_length=91, exclamation=0.74, word_count=437
---   Real (1) : text_length=2378, title_length=65, exclamation=0.06, word_count=394
---
--- -> Les articles Fake contiennent ~12x plus de points d'exclamation en moyenne
---    que les articles Real : un signal prédictif fort, confirmé empiriquement.
---
--- Catégorie la plus "sensationnaliste" : politics (avg_exclamation = 0.92)
+-- 5. Moyennes globales du corpus (sans le label : pas de fuite)
+DROP TABLE IF EXISTS stats_global;
+CREATE TABLE stats_global AS
+SELECT AVG(text_len) AS g_text_len, STDDEV_POP(text_len) AS s_text_len,
+       AVG(excl_cnt) AS g_excl,
+       AVG(title_upper_ratio) AS g_title_upper,
+       AVG(sens_density) AS g_sens
+FROM news_cleaned;
+
+-- 6. Table finale lue par Spark : features PIG + features calculées par HIVE
+DROP TABLE IF EXISTS news_features;
+CREATE TABLE news_features AS
+SELECT n.id, n.label, n.text,
+       n.text_len, n.title_len, n.word_count, n.upper_ratio, n.title_upper_ratio,
+       n.excl_cnt, n.ques_cnt, n.punct_ratio, n.multi_punct,
+       n.sens_text, n.sens_title, n.sens_density,
+       (n.text_len - g.g_text_len) / g.s_text_len          AS text_len_z,
+       n.excl_cnt / (g.g_excl + 0.001)                     AS excl_vs_avg,
+       n.title_upper_ratio / (g.g_title_upper + 0.001)     AS title_upper_vs_avg,
+       n.sens_density / (g.g_sens + 0.001)                 AS sens_vs_avg
+FROM news_cleaned n CROSS JOIN stats_global g;
+
+
+
 -- =====================================================
