@@ -63,8 +63,13 @@ bash scripts/benchmark.sh      # mesure de performance
 
 ## Résultats obtenus
 
-- Dataset nettoyé : 38 639 articles (sur 44 898 bruts)
-- Modèle Random Forest (Spark MLlib) : **98.52% accuracy**
+- Dataset nettoyé par PIG : 38 639 articles (sur 44 898 bruts), dont 17 449 fake et 21 190 real
+- Modèle Random Forest (Spark MLlib, 50 arbres), entraîné sur la table HIVE `fakenews.news_features` :
+  **94,72 % d'accuracy**, F1 = 0,947 (train 30 930 / test 7 709)
+- Matrice de confusion : Fake→Fake 3 032, Fake→Real 397, Real→Fake 10, Real→Real 4 270
+- Une première version, entraînée sans le nettoyage PIG, atteignait 98,52 %. Ce score était gonflé
+  par les marqueurs « (Reuters) » présents dans presque tous les articles vrais, ce qui est une fuite de données.
+  PIG les supprime : le modèle apprend alors le style du texte et non la source.
 - Les articles Fake contiennent en moyenne 12x plus de points d'exclamation que les articles Real
 
 
